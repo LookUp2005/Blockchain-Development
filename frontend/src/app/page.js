@@ -47,6 +47,12 @@ export default function Home() {
   const [executingWithdrawal, setExecutingWithdrawal] = useState(false);
   const [executionSuccess, setExecutionSuccess] = useState("");
 
+  // View withdrawal request state
+  const [viewRequestGroupId, setViewRequestGroupId] = useState("1");
+  const [viewRequestId, setViewRequestId] = useState("1");
+  const [withdrawalRequestDetails, setWithdrawalRequestDetails] = useState(null);
+  const [loadingRequestDetails, setLoadingRequestDetails] = useState(false);
+
   async function handleConnectWallet() {
     setLoading(true);
     setError("");
@@ -100,6 +106,7 @@ export default function Home() {
       setWithdrawalGroupId(newGroupId);
       setApprovalGroupId(newGroupId);
       setExecutionGroupId(newGroupId);
+      setViewRequestGroupId(newGroupId);
       setSuccess("Savings group created successfully!");
       setGroupName("");
     } catch (err) {
@@ -163,6 +170,7 @@ export default function Home() {
       setWithdrawalGroupId(joinGroupId);
       setApprovalGroupId(joinGroupId);
       setExecutionGroupId(joinGroupId);
+      setViewRequestGroupId(joinGroupId);
       setJoinGroupId("");
     } catch (err) {
       setError(
@@ -276,6 +284,8 @@ export default function Home() {
         setApprovalRequestId(newRequestId);
         setExecutionGroupId(withdrawalGroupId);
         setExecutionRequestId(newRequestId);
+        setViewRequestGroupId(withdrawalGroupId);
+        setViewRequestId(newRequestId);
       }
 
       setWithdrawalAmount("");
@@ -369,6 +379,47 @@ export default function Home() {
     }
   }
 
+  // Retrieve withdrawal request information from the smart contract
+  async function handleViewWithdrawalRequest() {
+    if (
+      !viewRequestGroupId.trim() ||
+      !/^\d+$/.test(viewRequestGroupId) ||
+      !viewRequestId.trim() ||
+      !/^\d+$/.test(viewRequestId)
+    ) {
+      setError("Please enter valid numeric Group ID and Request ID values.");
+      return;
+    }
+
+    setLoadingRequestDetails(true);
+    setError("");
+    setWithdrawalRequestDetails(null);
+
+    try {
+      const contract = await getSavingsGroupContract();
+
+      const details = await contract.getWithdrawalRequest(
+        BigInt(viewRequestGroupId),
+        BigInt(viewRequestId)
+      );
+
+      setWithdrawalRequestDetails({
+        requester: details.requester,
+        recipient: details.recipient,
+        amount: formatEther(details.amount),
+        approvals: details.approvals.toString(),
+        executed: details.executed,
+      });
+    } catch (err) {
+      setError(
+        err.reason || err.shortMessage || err.message ||
+        "Unable to retrieve withdrawal request details."
+      );
+    } finally {
+      setLoadingRequestDetails(false);
+    }
+  }
+
   return (
     <main className="min-h-screen bg-gray-100 flex flex-col items-center p-8">
       <div className="bg-white rounded-xl shadow-md p-8 w-full max-w-lg text-center">
@@ -386,13 +437,19 @@ export default function Home() {
           disabled={loading || !!walletAddress}
           className="bg-blue-600 hover:bg-blue-700 disabled:bg-green-600 text-white font-semibold px-6 py-3 rounded-lg"
         >
-          {loading ? "Connecting..." : walletAddress ? "Wallet Connected" : "Connect Wallet"}
+          {loading
+            ? "Connecting..."
+            : walletAddress
+              ? "Wallet Connected"
+              : "Connect Wallet"}
         </button>
 
         {walletAddress && (
           <div className="mt-6 p-4 bg-green-50 rounded-lg">
             <p className="text-green-700 font-semibold">Wallet Connected!</p>
-            <p className="text-sm text-gray-700 mt-2 break-all">{walletAddress}</p>
+            <p className="text-sm text-gray-700 mt-2 break-all">
+              {walletAddress}
+            </p>
           </div>
         )}
 
@@ -427,7 +484,9 @@ export default function Home() {
             )}
 
             <div className="mt-8 border-t pt-6">
-              <h2 className="text-xl font-bold text-gray-900 mb-4">Join Savings Group</h2>
+              <h2 className="text-xl font-bold text-gray-900 mb-4">
+                Join Savings Group
+              </h2>
               <input
                 type="number"
                 min="1"
@@ -445,12 +504,16 @@ export default function Home() {
                 {joiningGroup ? "Joining Group..." : "Join Group"}
               </button>
               {joinSuccess && (
-                <p className="mt-4 p-3 bg-green-50 text-green-700 rounded-lg">{joinSuccess}</p>
+                <p className="mt-4 p-3 bg-green-50 text-green-700 rounded-lg">
+                  {joinSuccess}
+                </p>
               )}
             </div>
 
             <div className="mt-8 border-t pt-6">
-              <h2 className="text-xl font-bold text-gray-900 mb-4">Make Contribution</h2>
+              <h2 className="text-xl font-bold text-gray-900 mb-4">
+                Make Contribution
+              </h2>
               <input
                 type="number"
                 min="1"
@@ -478,12 +541,16 @@ export default function Home() {
                 {contributing ? "Processing Contribution..." : "Contribute"}
               </button>
               {contributionSuccess && (
-                <p className="mt-4 p-3 bg-green-50 text-green-700 rounded-lg">{contributionSuccess}</p>
+                <p className="mt-4 p-3 bg-green-50 text-green-700 rounded-lg">
+                  {contributionSuccess}
+                </p>
               )}
             </div>
 
             <div className="mt-8 border-t pt-6">
-              <h2 className="text-xl font-bold text-gray-900 mb-4">Request Withdrawal</h2>
+              <h2 className="text-xl font-bold text-gray-900 mb-4">
+                Request Withdrawal
+              </h2>
               <input
                 type="number"
                 min="1"
@@ -519,12 +586,16 @@ export default function Home() {
                 {requestingWithdrawal ? "Submitting Request..." : "Request Withdrawal"}
               </button>
               {withdrawalSuccess && (
-                <p className="mt-4 p-3 bg-green-50 text-green-700 rounded-lg break-words">{withdrawalSuccess}</p>
+                <p className="mt-4 p-3 bg-green-50 text-green-700 rounded-lg break-words">
+                  {withdrawalSuccess}
+                </p>
               )}
             </div>
 
             <div className="mt-8 border-t pt-6">
-              <h2 className="text-xl font-bold text-gray-900 mb-4">Approve Withdrawal</h2>
+              <h2 className="text-xl font-bold text-gray-900 mb-4">
+                Approve Withdrawal
+              </h2>
               <input
                 type="number"
                 min="1"
@@ -551,12 +622,16 @@ export default function Home() {
                 {approvingWithdrawal ? "Submitting Approval..." : "Approve Withdrawal"}
               </button>
               {approvalSuccess && (
-                <p className="mt-4 p-3 bg-green-50 text-green-700 rounded-lg break-words">{approvalSuccess}</p>
+                <p className="mt-4 p-3 bg-green-50 text-green-700 rounded-lg break-words">
+                  {approvalSuccess}
+                </p>
               )}
             </div>
 
             <div className="mt-8 border-t pt-6">
-              <h2 className="text-xl font-bold text-gray-900 mb-4">Execute Withdrawal</h2>
+              <h2 className="text-xl font-bold text-gray-900 mb-4">
+                Execute Withdrawal
+              </h2>
               <p className="text-sm text-gray-600 mb-4">
                 Execute a withdrawal after the required group approvals have been received.
               </p>
@@ -592,8 +667,77 @@ export default function Home() {
               )}
             </div>
 
+            {/* View Withdrawal Request */}
             <div className="mt-8 border-t pt-6">
-              <h2 className="text-xl font-bold text-gray-900 mb-4">View Savings Group Details</h2>
+              <h2 className="text-xl font-bold text-gray-900 mb-4">
+                View Withdrawal Request
+              </h2>
+              <p className="text-sm text-gray-600 mb-4">
+                Check the details and approval status of a withdrawal request.
+              </p>
+              <input
+                type="number"
+                min="1"
+                value={viewRequestGroupId}
+                onChange={(e) => setViewRequestGroupId(e.target.value)}
+                placeholder="Enter Group ID"
+                className="w-full border border-gray-300 rounded-lg p-3 mb-4 text-gray-900"
+                disabled={loadingRequestDetails}
+              />
+              <input
+                type="number"
+                min="1"
+                value={viewRequestId}
+                onChange={(e) => setViewRequestId(e.target.value)}
+                placeholder="Enter Withdrawal Request ID"
+                className="w-full border border-gray-300 rounded-lg p-3 mb-4 text-gray-900"
+                disabled={loadingRequestDetails}
+              />
+              <button
+                onClick={handleViewWithdrawalRequest}
+                disabled={loadingRequestDetails}
+                className="w-full bg-cyan-600 hover:bg-cyan-700 disabled:bg-cyan-300 text-white font-semibold px-6 py-3 rounded-lg"
+              >
+                {loadingRequestDetails ? "Loading Request..." : "View Withdrawal Request"}
+              </button>
+
+              {withdrawalRequestDetails && (
+                <div className="mt-6 p-5 bg-cyan-50 rounded-lg text-left">
+                  <h3 className="text-lg font-bold text-gray-900 mb-4 text-center">
+                    Withdrawal Request Information
+                  </h3>
+                  <div className="space-y-3 text-sm text-gray-700">
+                    <p>
+                      <strong>Group ID:</strong> {viewRequestGroupId}
+                    </p>
+                    <p>
+                      <strong>Request ID:</strong> {viewRequestId}
+                    </p>
+                    <p className="break-all">
+                      <strong>Requester:</strong> {withdrawalRequestDetails.requester}
+                    </p>
+                    <p className="break-all">
+                      <strong>Recipient:</strong> {withdrawalRequestDetails.recipient}
+                    </p>
+                    <p>
+                      <strong>Withdrawal Amount:</strong> {withdrawalRequestDetails.amount} ETH
+                    </p>
+                    <p>
+                      <strong>Number of Approvals:</strong> {withdrawalRequestDetails.approvals}
+                    </p>
+                    <p>
+                      <strong>Execution Status:</strong>{" "}
+                      {withdrawalRequestDetails.executed ? "Executed" : "Not Executed"}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-8 border-t pt-6">
+              <h2 className="text-xl font-bold text-gray-900 mb-4">
+                View Savings Group Details
+              </h2>
               <input
                 type="number"
                 min="1"
@@ -613,13 +757,21 @@ export default function Home() {
 
             {groupDetails && (
               <div className="mt-6 p-5 bg-indigo-50 rounded-lg text-left">
-                <h3 className="text-lg font-bold text-gray-900 mb-4 text-center">Group Information</h3>
+                <h3 className="text-lg font-bold text-gray-900 mb-4 text-center">
+                  Group Information
+                </h3>
                 <div className="space-y-3 text-sm text-gray-700">
                   <p><strong>Group ID:</strong> {searchGroupId}</p>
                   <p><strong>Group Name:</strong> {groupDetails.name}</p>
-                  <p className="break-all"><strong>Creator:</strong> {groupDetails.creator}</p>
-                  <p><strong>Total Savings:</strong> {groupDetails.totalSavings} ETH</p>
-                  <p><strong>Number of Members:</strong> {groupDetails.memberCount}</p>
+                  <p className="break-all">
+                    <strong>Creator:</strong> {groupDetails.creator}
+                  </p>
+                  <p>
+                    <strong>Total Savings:</strong> {groupDetails.totalSavings} ETH
+                  </p>
+                  <p>
+                    <strong>Number of Members:</strong> {groupDetails.memberCount}
+                  </p>
                 </div>
               </div>
             )}
