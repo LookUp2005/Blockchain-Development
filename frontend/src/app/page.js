@@ -2,6 +2,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { formatEther, parseEther, isAddress } from "ethers";
 import {
@@ -584,9 +585,16 @@ export default function Home() {
           Group Savings Tracker
         </h1>
 
-        <p className="text-gray-600 mb-8">
+        <p className="text-gray-600 mb-4">
           Manage group savings and contributions using blockchain technology.
         </p>
+
+        <Link
+          href="/savings"
+          className="inline-block mb-8 text-blue-600 font-semibold hover:underline"
+        >
+          View savings dashboard →
+        </Link>
 
         <button
           onClick={handleConnectWallet}

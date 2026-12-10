@@ -1,9 +1,34 @@
-import { BrowserProvider, Contract } from "ethers";
+import { BrowserProvider, Contract, JsonRpcProvider } from "ethers";
 import SavingsGroupArtifact from "./SavingsGroup.json";
 
 // Address of the deployed SavingsGroup contract
 export const CONTRACT_ADDRESS =
   "0x5FbDB2315678afecb367f032d93F642f64180aa3";
+
+// Local Hardhat node, used for read-only calls (no MetaMask popup)
+export const RPC_URL =
+  process.env.NEXT_PUBLIC_RPC_URL || "http://127.0.0.1:8545";
+
+let readProvider;
+
+export function getReadProvider() {
+  if (!readProvider) {
+    readProvider = new JsonRpcProvider(RPC_URL, 31337, {
+      staticNetwork: true,
+    });
+    readProvider.pollingInterval = 2000;
+  }
+  return readProvider;
+}
+
+// Read-only SavingsGroup contract (views and event queries only)
+export function getReadOnlyContract() {
+  return new Contract(
+    CONTRACT_ADDRESS,
+    SavingsGroupArtifact.abi,
+    getReadProvider()
+  );
+}
 
 // Connect MetaMask wallet
 export async function connectWallet() {
