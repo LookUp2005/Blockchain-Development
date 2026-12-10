@@ -1,6 +1,19 @@
 
 @import "tailwindcss";
 
+/* `dark:` classes follow the nearest data-theme attribute:
+   "dark" forces dark, "light" forces light, "system" follows the OS. */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where([data-theme="system"], [data-theme="system"] *) {
+      @slot;
+    }
+  }
+}
+
 :root {
   --background: #ffffff;
   --foreground: #171717;
