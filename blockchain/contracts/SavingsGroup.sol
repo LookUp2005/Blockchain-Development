@@ -12,6 +12,12 @@ contract SavingsGroup {
         bool exists;
     }
 
+    struct Contribution {
+        address contributor;
+        uint256 amount;
+        uint256 timestamp;
+    }
+
     struct WithdrawalRequest {
         address requester;
         address recipient;
@@ -27,6 +33,12 @@ contract SavingsGroup {
 
     mapping(uint256 => mapping(address => bool))
         public isMember;
+
+    // Contribution records and per-member totals
+    mapping(uint256 => Contribution[]) private contributions;
+
+    mapping(uint256 => mapping(address => uint256))
+        public memberContributions;
 
     mapping(uint256 => uint256)
         private nextRequestId;
@@ -133,11 +145,53 @@ contract SavingsGroup {
         require(msg.value > 0, "Contribution must be greater than zero");
 
         groups[groupId].totalSavings += msg.value;
+        memberContributions[groupId][msg.sender] += msg.value;
+
+        contributions[groupId].push(
+            Contribution({
+                contributor: msg.sender,
+                amount: msg.value,
+                timestamp: block.timestamp
+            })
+        );
 
         emit ContributionMade(
             groupId,
             msg.sender,
             msg.value
+        );
+    }
+
+    // Retrieve the total contribution made by a specific member
+    function getMyContribution(
+        uint256 groupId,
+        address member
+    ) external view groupExists(groupId) returns (uint256) {
+        return memberContributions[groupId][member];
+    }
+
+    // Retrieve the number of contributions recorded for a group
+    function getContributionCount(
+        uint256 groupId
+    ) external view groupExists(groupId) returns (uint256) {
+        return contributions[groupId].length;
+    }
+
+    // Retrieve one contribution record by its zero-based index
+    function getContribution(
+        uint256 groupId,
+        uint256 index
+    ) external view groupExists(groupId) returns (
+        address contributor,
+        uint256 amount,
+        uint256 timestamp
+    ) {
+        require(index < contributions[groupId].length, "Invalid contribution index");
+        Contribution storage contribution = contributions[groupId][index];
+        return (
+            contribution.contributor,
+            contribution.amount,
+            contribution.timestamp
         );
     }
 
