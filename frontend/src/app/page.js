@@ -164,6 +164,42 @@ export default function Home() {
 
   }
 
+
+  async function handleUnlinkWallet() {
+    const confirmed = window.confirm(
+      "Are you sure you want to unlink this wallet from your account?"
+    );
+
+    if (!confirmed) return;
+
+    setLoading(true);
+    setError("");
+    setSuccess("");
+
+    try {
+      const response = await fetch("/api/wallet/unlink", {
+        method: "POST",
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message || "Unable to unlink wallet.");
+      }
+
+      setWalletAddress("");
+      setUser((current) =>
+        current ? { ...current, walletAddress: null } : current
+      );
+      setSuccess("Wallet unlinked successfully!");
+    } catch (err) {
+      setError(err.message || "Failed to unlink wallet.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+
   async function handleCreateGroup() {
     if (!groupName.trim()) {
       setError("Please enter a savings group name.");
@@ -569,6 +605,14 @@ export default function Home() {
             <p className="text-sm text-gray-700 mt-2 break-all">
               {walletAddress}
             </p>
+
+            <button
+              onClick={handleUnlinkWallet}
+              disabled={loading}
+              className="mt-4 bg-red-600 hover:bg-red-700 disabled:bg-gray-400 text-white font-semibold px-5 py-2 rounded-lg"
+            >
+              {loading ? "Unlinking..." : "Unlink Wallet"}
+            </button>
           </div>
         )}
 
