@@ -15,6 +15,7 @@ export default function Home() {
   const [loggingOut, setLoggingOut] = useState(false);
   const router = useRouter();
   const [walletAddress, setWalletAddress] = useState("");
+  const [walletSuccess, setWalletSuccess] = useState("");
 
   useEffect(() => {
     async function verifySession() {
@@ -104,7 +105,7 @@ export default function Home() {
   async function handleConnectWallet() {
     setLoading(true);
     setError("");
-    setSuccess("");
+    setWalletSuccess("");
 
     try {
       const { address, signer } = await connectWallet();
@@ -154,7 +155,7 @@ export default function Home() {
 
         setWalletAddress(linkResult.user.walletAddress);
         setUser(linkResult.user);
-        setSuccess("Wallet linked successfully!");
+        setWalletSuccess("Wallet linked successfully!");
       } catch (err) {
         setError(err.message || "Failed to connect and link wallet.");
       } finally {
@@ -174,7 +175,7 @@ export default function Home() {
 
     setLoading(true);
     setError("");
-    setSuccess("");
+    setWalletSuccess("");
 
     try {
       const response = await fetch("/api/wallet/unlink", {
@@ -191,7 +192,7 @@ export default function Home() {
       setUser((current) =>
         current ? { ...current, walletAddress: null } : current
       );
-      setSuccess("Wallet unlinked successfully!");
+      setWalletSuccess("Wallet unlinked successfully!");
     } catch (err) {
       setError(err.message || "Failed to unlink wallet.");
     } finally {
@@ -599,6 +600,12 @@ export default function Home() {
               : "Connect Wallet"}
         </button>
 
+        {walletSuccess && (
+          <p className="mt-4 p-3 bg-green-50 text-green-700 rounded-lg">
+            {walletSuccess}
+          </p>
+        )}
+        
         {walletAddress && (
           <div className="mt-6 p-4 bg-green-50 rounded-lg">
             <p className="text-green-700 font-semibold">Wallet Connected!</p>
@@ -615,6 +622,8 @@ export default function Home() {
             </button>
           </div>
         )}
+
+        
 
         {walletAddress && (
           <>
