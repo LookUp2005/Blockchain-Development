@@ -1,7 +1,8 @@
 
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { formatEther, parseEther, isAddress } from "ethers";
 import {
   connectWallet,
@@ -9,6 +10,52 @@ import {
 } from "@/lib/contract";
 
 export default function Home() {
+  const [user, setUser] = useState(null);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const router = useRouter();
+
+  useEffect(() => {
+    async function verifySession() {
+      try {
+        const response = await fetch("/api/me");
+
+        if (!response.ok) {
+          router.replace("/login");
+          return;
+        }
+
+        const result = await response.json();
+        setUser(result.user);
+      } catch (error) {
+        console.error("Session verification failed:", error);
+        router.replace("/login");
+      } finally {
+        setCheckingSession(false);
+      }
+    }
+
+    verifySession();
+  }, [router]);
+
+  async function handleLogout() {
+    setLoggingOut(true);
+
+    try {
+      const response = await fetch("/api/logout", {
+        method: "POST",
+      });
+
+      if (!response.ok) {
+        throw new Error("Unable to log out.");
+      }
+
+      router.replace("/login");
+    } catch (error) {
+      setError(error.message);
+      setLoggingOut(false);
+    }
+  }
   const [walletAddress, setWalletAddress] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -419,10 +466,32 @@ export default function Home() {
       setLoadingRequestDetails(false);
     }
   }
-
+  if (checkingSession || !user) {
+    return (
+      <main className="min-h-screen flex items-center justify-center bg-gray-100">
+        <p className="text-gray-700 font-semibold">
+          Checking login session...
+        </p>
+      </main>
+    );
+  }
   return (
     <main className="min-h-screen bg-gray-100 flex flex-col items-center p-8">
       <div className="bg-white rounded-xl shadow-md p-8 w-full max-w-lg text-center">
+
+        <div className="flex justify-between items-center mb-6 gap-3">
+          <p className="text-sm text-gray-700">
+            Welcome, <strong>{user.name}</strong>
+          </p>
+
+          <button
+            onClick={handleLogout}
+            disabled={loggingOut}
+            className="bg-red-600 hover:bg-red-700 disabled:bg-red-300 text-white text-sm font-semibold px-4 py-2 rounded-lg"
+          >
+            {loggingOut ? "Logging Out..." : "Log Out"}
+          </button>
+        </div>
 
         <h1 className="text-3xl font-bold text-gray-900 mb-3">
           Group Savings Tracker
