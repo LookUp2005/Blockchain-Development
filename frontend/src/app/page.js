@@ -14,6 +14,7 @@ export default function Home() {
   const [checkingSession, setCheckingSession] = useState(true);
   const [loggingOut, setLoggingOut] = useState(false);
   const router = useRouter();
+  const [walletAddress, setWalletAddress] = useState("");
 
   useEffect(() => {
     async function verifySession() {
@@ -27,6 +28,7 @@ export default function Home() {
 
         const result = await response.json();
         setUser(result.user);
+        setWalletAddress(result.user.walletAddress || "");
       } catch (error) {
         console.error("Session verification failed:", error);
         router.replace("/login");
@@ -56,7 +58,6 @@ export default function Home() {
       setLoggingOut(false);
     }
   }
-  const [walletAddress, setWalletAddress] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -103,15 +104,64 @@ export default function Home() {
   async function handleConnectWallet() {
     setLoading(true);
     setError("");
+    setSuccess("");
 
     try {
-      const { address } = await connectWallet();
-      setWalletAddress(address);
-    } catch (err) {
-      setError(err.message || "Failed to connect wallet.");
-    } finally {
-      setLoading(false);
-    }
+      const { address, signer } = await connectWallet();
+
+        // Request a wallet verification challenge
+        const challengeResponse = await fetch("/api/wallet/challenge", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ address }),
+        });
+
+        const challengeResult = await challengeResponse.json();
+
+        if (!challengeResponse.ok) {
+          throw new Error(
+            challengeResult.message || "Unable to create verification challenge."
+          );
+        }
+
+        // Sign the verification message (no blockchain transaction)
+        const signature = await signer.signMessage(
+          challengeResult.message
+        );
+
+        // Verify the signature and link the wallet
+        const linkResponse = await fetch("/api/wallet/link", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            address,
+            nonce: challengeResult.nonce,
+            signature,
+          }),
+        });
+
+        const linkResult = await linkResponse.json();
+
+        if (!linkResponse.ok) {
+          throw new Error(
+            linkResult.message || "Unable to link wallet."
+          );
+        }
+
+        setWalletAddress(linkResult.user.walletAddress);
+        setUser(linkResult.user);
+        setSuccess("Wallet linked successfully!");
+      } catch (err) {
+        setError(err.message || "Failed to connect and link wallet.");
+      } finally {
+        setLoading(false);
+      }
+    
+
   }
 
   async function handleCreateGroup() {
