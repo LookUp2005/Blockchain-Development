@@ -25,7 +25,25 @@ contract SavingsGroup {
         uint256 approvals;
         bool executed;
         bool exists;
+        // Withdrawal voting module (reason, rejection, cancellation, snapshot)
+        string reason;
+        uint256 rejections;
+        uint256 eligibleVoters;     // member count when the request was made
+        uint256 requiredApprovals;  // majority of eligibleVoters, fixed at request time
+        uint256 createdAt;
+        bool cancelled;
     }
+
+    // Lifecycle of a withdrawal request
+    enum WithdrawalStatus {
+        Pending,   // collecting votes
+        Approved,  // majority approved, ready to execute
+        Rejected,  // majority can no longer be reached
+        Executed,  // paid out
+        Cancelled  // withdrawn by the requester
+    }
+
+    uint256 public constant MAX_REASON_LENGTH = 200;
 
     uint256 private nextGroupId = 1;
 
@@ -33,6 +51,11 @@ contract SavingsGroup {
 
     mapping(uint256 => mapping(address => bool))
         public isMember;
+
+    // 1-based position of each member in the group's member list.
+    // Used to check whether a voter was already a member when a request was made.
+    mapping(uint256 => mapping(address => uint256))
+        private memberNumber;
 
     // Contribution records and per-member totals
     mapping(uint256 => Contribution[]) private contributions;
@@ -48,6 +71,9 @@ contract SavingsGroup {
 
     mapping(uint256 => mapping(uint256 => mapping(address => bool)))
         public hasApproved;
+
+    mapping(uint256 => mapping(uint256 => mapping(address => bool)))
+        public hasRejected;
 
     event GroupCreated(
         uint256 indexed groupId,
@@ -71,13 +97,35 @@ contract SavingsGroup {
         uint256 indexed requestId,
         address requester,
         address recipient,
-        uint256 amount
+        uint256 amount,
+        string reason
+    );
+
+    // Emitted together with WithdrawalRequested: who may vote and how many
+    // approvals are needed (fixed when the request is made).
+    event WithdrawalVotingOpened(
+        uint256 indexed groupId,
+        uint256 indexed requestId,
+        uint256 eligibleVoters,
+        uint256 requiredApprovals
     );
 
     event WithdrawalApproved(
         uint256 indexed groupId,
         uint256 indexed requestId,
         address indexed approver
+    );
+
+    event WithdrawalRejected(
+        uint256 indexed groupId,
+        uint256 indexed requestId,
+        address indexed rejecter
+    );
+
+    event WithdrawalCancelled(
+        uint256 indexed groupId,
+        uint256 indexed requestId,
+        address indexed requester
     );
 
     event WithdrawalExecuted(
@@ -114,6 +162,7 @@ contract SavingsGroup {
 
         group.members.push(msg.sender);
         isMember[groupId][msg.sender] = true;
+        memberNumber[groupId][msg.sender] = group.members.length;
 
         emit GroupCreated(groupId, name, msg.sender);
 
@@ -129,6 +178,7 @@ contract SavingsGroup {
 
         groups[groupId].members.push(msg.sender);
         isMember[groupId][msg.sender] = true;
+        memberNumber[groupId][msg.sender] = groups[groupId].members.length;
 
         emit MemberJoined(groupId, msg.sender);
     }
@@ -195,11 +245,17 @@ contract SavingsGroup {
         );
     }
 
-    // Request a withdrawal
+    // ------------------------------------------------------------------
+    // Withdrawal request management, voting and approval
+    // ------------------------------------------------------------------
+
+    // Request a withdrawal. The voter list and the majority needed are
+    // fixed now, so members who join later cannot change the outcome.
     function requestWithdrawal(
         uint256 groupId,
         uint256 amount,
-        address payable recipient
+        address payable recipient,
+        string calldata reason
     )
         external
         groupExists(groupId)
@@ -215,30 +271,83 @@ contract SavingsGroup {
 
         require(recipient != address(0), "Invalid recipient");
 
-        uint256 requestId = ++nextRequestId[groupId];
+        require(bytes(reason).length > 0, "Reason is required");
+        require(
+            bytes(reason).length <= MAX_REASON_LENGTH,
+            "Reason is too long"
+        );
 
-        withdrawalRequests[groupId][requestId] =
-            WithdrawalRequest({
-                requester: msg.sender,
-                recipient: recipient,
-                amount: amount,
-                approvals: 0,
-                executed: false,
-                exists: true
-            });
+        return _createRequest(groupId, amount, recipient, reason);
+    }
+
+    // Stores a new request (split out of requestWithdrawal to keep the
+    // stack small) and snapshots the voters and the majority needed.
+    function _createRequest(
+        uint256 groupId,
+        uint256 amount,
+        address recipient,
+        string calldata reason
+    ) private returns (uint256 requestId) {
+        requestId = ++nextRequestId[groupId];
+
+        WithdrawalRequest storage request =
+            withdrawalRequests[groupId][requestId];
+
+        request.requester = msg.sender;
+        request.recipient = recipient;
+        request.amount = amount;
+        request.exists = true;
+        request.reason = reason;
+        request.eligibleVoters = groups[groupId].members.length;
+        request.requiredApprovals = request.eligibleVoters / 2 + 1;
+        request.createdAt = block.timestamp;
 
         emit WithdrawalRequested(
             groupId,
             requestId,
             msg.sender,
             recipient,
-            amount
+            amount,
+            reason
         );
 
-        return requestId;
+        emit WithdrawalVotingOpened(
+            groupId,
+            requestId,
+            request.eligibleVoters,
+            request.requiredApprovals
+        );
     }
 
-    // Approve a withdrawal request
+    // Shared checks for approve / reject
+    function _checkCanVote(
+        uint256 groupId,
+        uint256 requestId
+    ) private view returns (WithdrawalRequest storage request) {
+        request = withdrawalRequests[groupId][requestId];
+
+        require(request.exists, "Request does not exist");
+        require(!request.executed, "Already executed");
+        require(!request.cancelled, "Request was cancelled");
+        require(
+            memberNumber[groupId][msg.sender] <= request.eligibleVoters,
+            "Joined after the request was made"
+        );
+        require(
+            !hasApproved[groupId][requestId][msg.sender],
+            "Already approved"
+        );
+        require(
+            !hasRejected[groupId][requestId][msg.sender],
+            "Already rejected"
+        );
+        require(
+            _status(request) == WithdrawalStatus.Pending,
+            "Voting is closed"
+        );
+    }
+
+    // Approve a withdrawal request (one vote per member)
     function approveWithdrawal(
         uint256 groupId,
         uint256 requestId
@@ -248,15 +357,7 @@ contract SavingsGroup {
         onlyMember(groupId)
     {
         WithdrawalRequest storage request =
-            withdrawalRequests[groupId][requestId];
-
-        require(request.exists, "Request does not exist");
-        require(!request.executed, "Already executed");
-
-        require(
-            !hasApproved[groupId][requestId][msg.sender],
-            "Already approved"
-        );
+            _checkCanVote(groupId, requestId);
 
         hasApproved[groupId][requestId][msg.sender] = true;
         request.approvals++;
@@ -266,6 +367,52 @@ contract SavingsGroup {
             requestId,
             msg.sender
         );
+    }
+
+    // Reject a withdrawal request (one vote per member)
+    function rejectWithdrawal(
+        uint256 groupId,
+        uint256 requestId
+    )
+        external
+        groupExists(groupId)
+        onlyMember(groupId)
+    {
+        WithdrawalRequest storage request =
+            _checkCanVote(groupId, requestId);
+
+        hasRejected[groupId][requestId][msg.sender] = true;
+        request.rejections++;
+
+        emit WithdrawalRejected(
+            groupId,
+            requestId,
+            msg.sender
+        );
+    }
+
+    // The requester can cancel a request that is still open
+    function cancelWithdrawal(
+        uint256 groupId,
+        uint256 requestId
+    )
+        external
+        groupExists(groupId)
+    {
+        WithdrawalRequest storage request =
+            withdrawalRequests[groupId][requestId];
+
+        require(request.exists, "Request does not exist");
+        require(
+            request.requester == msg.sender,
+            "Only the requester can cancel"
+        );
+        require(!request.executed, "Already executed");
+        require(!request.cancelled, "Request was cancelled");
+
+        request.cancelled = true;
+
+        emit WithdrawalCancelled(groupId, requestId, msg.sender);
     }
 
     // Execute an approved withdrawal
@@ -281,12 +428,10 @@ contract SavingsGroup {
 
         require(request.exists, "Request does not exist");
         require(!request.executed, "Already executed");
-
-        uint256 requiredApprovals =
-            groups[groupId].members.length / 2 + 1;
+        require(!request.cancelled, "Request was cancelled");
 
         require(
-            request.approvals >= requiredApprovals,
+            request.approvals >= request.requiredApprovals,
             "Majority approval required"
         );
 
@@ -295,6 +440,7 @@ contract SavingsGroup {
             "Insufficient group savings"
         );
 
+        // Effects before the external call (checks-effects-interactions)
         request.executed = true;
         groups[groupId].totalSavings -= request.amount;
 
@@ -309,6 +455,65 @@ contract SavingsGroup {
             requestId,
             request.recipient,
             request.amount
+        );
+    }
+
+    // Status rules:
+    // Approved when approvals reach the majority;
+    // Rejected when so many members rejected that the majority is impossible.
+    function _status(
+        WithdrawalRequest storage request
+    ) private view returns (WithdrawalStatus) {
+        if (request.executed) return WithdrawalStatus.Executed;
+        if (request.cancelled) return WithdrawalStatus.Cancelled;
+        if (request.approvals >= request.requiredApprovals) {
+            return WithdrawalStatus.Approved;
+        }
+        if (
+            request.rejections >
+            request.eligibleVoters - request.requiredApprovals
+        ) {
+            return WithdrawalStatus.Rejected;
+        }
+        return WithdrawalStatus.Pending;
+    }
+
+    // Number of withdrawal requests ever made in a group (IDs are 1..count)
+    function getWithdrawalCount(
+        uint256 groupId
+    ) external view groupExists(groupId) returns (uint256) {
+        return nextRequestId[groupId];
+    }
+
+    // Voting details of a withdrawal request
+    function getWithdrawalVoting(
+        uint256 groupId,
+        uint256 requestId
+    )
+        external
+        view
+        groupExists(groupId)
+        returns (
+            string memory reason,
+            uint256 rejections,
+            uint256 eligibleVoters,
+            uint256 requiredApprovals,
+            uint256 createdAt,
+            WithdrawalStatus status
+        )
+    {
+        WithdrawalRequest storage request =
+            withdrawalRequests[groupId][requestId];
+
+        require(request.exists, "Request does not exist");
+
+        return (
+            request.reason,
+            request.rejections,
+            request.eligibleVoters,
+            request.requiredApprovals,
+            request.createdAt,
+            _status(request)
         );
     }
 
