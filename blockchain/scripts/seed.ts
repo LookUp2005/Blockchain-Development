@@ -48,11 +48,12 @@ async function main() {
     signer: typeof alice,
     groupId: bigint,
     eth: string,
-    recipient: string
+    recipient: string,
+    reason: string
   ) {
     const tx = await contract
       .connect(signer)
-      .requestWithdrawal(groupId, ethers.parseEther(eth), recipient);
+      .requestWithdrawal(groupId, ethers.parseEther(eth), recipient, reason);
     const receipt = await tx.wait();
     for (const log of receipt!.logs) {
       const parsed = contract.interface.parseLog(log);
@@ -76,7 +77,7 @@ async function main() {
 
   // Executed withdrawal (2 of 3 approvals)
   await passDays(2);
-  const paid = await requestWithdrawal(bob, family, "1.2", carol.address);
+  const paid = await requestWithdrawal(bob, family, "1.2", carol.address, "Grandma's birthday dinner");
   await (await contract.connect(alice).approveWithdrawal(family, paid)).wait();
   await (await contract.connect(bob).approveWithdrawal(family, paid)).wait();
   await (await contract.connect(dave).executeWithdrawal(family, paid)).wait();
@@ -86,8 +87,13 @@ async function main() {
 
   // Pending withdrawal (1 of 2 needed approvals)
   await passDays(1);
-  const pending = await requestWithdrawal(carol, family, "0.5", carol.address);
+  const pending = await requestWithdrawal(carol, family, "0.5", carol.address, "New school books");
   await (await contract.connect(carol).approveWithdrawal(family, pending)).wait();
+
+  // Rejected withdrawal (2 of 3 members rejected, majority impossible)
+  const rejected = await requestWithdrawal(bob, family, "2", bob.address, "New gaming console");
+  await (await contract.connect(alice).rejectWithdrawal(family, rejected)).wait();
+  await (await contract.connect(carol).rejectWithdrawal(family, rejected)).wait();
 
   // Group B: Trip Fund (bob creates, alice and dave join)
   const trip = await createGroup(bob, "Trip Fund");
@@ -98,6 +104,11 @@ async function main() {
   await contribute(alice, trip, "0.6");
   await passDays(2);
   await contribute(dave, trip, "0.4");
+
+  // Cancelled withdrawal (requester changed their mind)
+  await passDays(1);
+  const cancelled = await requestWithdrawal(dave, trip, "0.3", dave.address, "Train tickets");
+  await (await contract.connect(dave).cancelWithdrawal(trip, cancelled)).wait();
 
   console.log("Seeded SavingsGroup at", address);
   console.log(`  Group ${family}: Family Savings (alice, bob, carol)`);

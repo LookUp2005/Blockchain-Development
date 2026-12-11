@@ -258,7 +258,10 @@ export default function SavingsDashboardPage() {
                     <Panel title="Withdrawals">
                       <p className="-mt-2 mb-3 text-xs text-gray-500 dark:text-gray-400">
                         Needs {group.neededApprovals} of {group.memberCount}{" "}
-                        approvals. Vote on the home page.
+                        approvals.{" "}
+                        <Link href="/withdrawals" className="text-blue-600 dark:text-blue-400 hover:underline">
+                          Vote / request →
+                        </Link>
                       </p>
                       <WithdrawalList withdrawals={group.withdrawals} />
                     </Panel>

@@ -84,6 +84,7 @@ export default function Home() {
   const [withdrawalGroupId, setWithdrawalGroupId] = useState("1");
   const [withdrawalAmount, setWithdrawalAmount] = useState("");
   const [recipientAddress, setRecipientAddress] = useState("");
+  const [withdrawalReason, setWithdrawalReason] = useState("");
   const [requestingWithdrawal, setRequestingWithdrawal] = useState(false);
   const [withdrawalSuccess, setWithdrawalSuccess] = useState("");
 
@@ -381,6 +382,11 @@ export default function Home() {
       return;
     }
 
+    if (!withdrawalReason.trim()) {
+      setError("Please enter the reason for this withdrawal.");
+      return;
+    }
+
     setRequestingWithdrawal(true);
     setError("");
     setWithdrawalSuccess("");
@@ -392,7 +398,8 @@ export default function Home() {
       const transaction = await contract.requestWithdrawal(
         BigInt(withdrawalGroupId),
         amountInWei,
-        recipientAddress.trim()
+        recipientAddress.trim(),
+        withdrawalReason.trim()
       );
 
       const receipt = await transaction.wait();
@@ -425,6 +432,7 @@ export default function Home() {
 
       setWithdrawalAmount("");
       setRecipientAddress("");
+      setWithdrawalReason("");
     } catch (err) {
       setError(
         err.reason || err.shortMessage || err.message ||
@@ -595,6 +603,13 @@ export default function Home() {
         >
           View savings dashboard →
         </Link>
+        <br />
+        <Link
+          href="/withdrawals"
+          className="inline-block -mt-6 mb-8 text-orange-600 font-semibold hover:underline"
+        >
+          Manage withdrawals &amp; voting →
+        </Link>
 
         <button
           onClick={handleConnectWallet}
@@ -755,6 +770,15 @@ export default function Home() {
                 value={recipientAddress}
                 onChange={(e) => setRecipientAddress(e.target.value)}
                 placeholder="Enter recipient wallet address"
+                className="w-full border border-gray-300 rounded-lg p-3 mb-4 text-gray-900"
+                disabled={requestingWithdrawal}
+              />
+              <input
+                type="text"
+                maxLength={200}
+                value={withdrawalReason}
+                onChange={(e) => setWithdrawalReason(e.target.value)}
+                placeholder="Enter reason (e.g. group trip deposit)"
                 className="w-full border border-gray-300 rounded-lg p-3 mb-4 text-gray-900"
                 disabled={requestingWithdrawal}
               />

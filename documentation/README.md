@@ -71,7 +71,8 @@ Blockchain-Development/
         │   ├── page.js              Home: wallet, groups, contributions, withdrawals
         │   ├── login/ register/     Account pages
         │   ├── savings/page.js      Savings dashboard
-        │   └── api/                 Server routes (auth + wallet linking)
+        │   ├── withdrawals/page.js  Withdrawal requests and voting
+        │   └── api/                 Server routes (auth, wallet linking, member names)
         ├── components/savings/      Dashboard components
         └── lib/
             ├── contract.js          Contract address, MetaMask + read-only connections
@@ -252,22 +253,36 @@ Each wallet can be linked to only one account. Users can **unlink** their wallet
 - The contract records every contribution (contributor, amount, timestamp) and keeps each member's running total, readable with `getMyContribution`, `getContributionCount` and `getContribution`.
 - Every contribution emits a `ContributionMade` event.
 
-### 5.5 Withdrawal requests
+### 5.5 Withdrawal request management (`/withdrawals`)
 
-- Any member can **request a withdrawal**: an amount and a recipient address. The amount cannot exceed the group's current savings, and the recipient cannot be the zero address.
-- Each request gets a request ID within its group, and members can **look up any request** to see requester, recipient, amount, approval count and whether it was paid.
+Open **Manage withdrawals & voting →** on the home page (or **Vote / request →** on the dashboard).
+
+- Pick one of your groups with the group tabs. The page shows the group balance and how many approvals a request needs.
+- **Request a withdrawal** with an **amount**, a **recipient** (defaults to your own wallet) and a **reason** (required, max 200 characters, stored on-chain so every member sees why the money is needed).
+- Input is checked before MetaMask opens: amount > 0 and not above the group balance, valid address, reason present. The contract checks the same rules again.
+- The page checks that MetaMask is using the **same wallet that is linked to your account**, so votes are never cast from another address.
+- The requester can **cancel** a request while it is still open (pending or approved but not paid).
+- Requests are listed newest first with filters: **Open**, **Needs my vote**, **Closed**, **All**.
+- Each request shows the reason, requester, recipient, time, a green/red vote bar, and the names of members who approved and rejected.
+- **Member names come from PostgreSQL**: the page sends the wallet addresses it shows to `POST /api/members/names`, which returns the display names of registered users with those linked wallets (only names, never emails). Unknown wallets show a short address.
+- The list **updates live** when any member votes, through the same block listener as the dashboard.
 
 ### 5.6 Withdrawal voting and approval
 
-- Members **approve** a request with one vote each; voting twice is rejected. Non-members cannot vote.
-- A request needs a **majority of members**: `floor(members ÷ 2) + 1` approvals (e.g. 2 of 3, 3 of 4).
-- Once it has enough approvals, anyone can **execute** it. The contract checks the group still has enough savings, sends the ETH to the recipient, and marks the request as paid so it can never be executed twice.
+- Members vote **Approve** or **Reject**, one vote per member per request. A member cannot change or repeat their vote.
+- **Snapshot at request time:** when a request is made the contract records how many members the group had (`eligibleVoters`) and the majority needed (`floor(eligibleVoters ÷ 2) + 1`). Members who join later **cannot vote** on that request and **cannot change the majority**. This closes a loophole where adding members could block or rig a pending payout.
+- **Status** (computed by the contract and shown in the app):
 
-**Rules to be aware of**
+  | Status | When |
+  |---|---|
+  | Awaiting votes (`Pending`) | Still collecting votes |
+  | Ready to execute (`Approved`) | Approvals reached the majority |
+  | Rejected | So many members rejected that the majority can no longer be reached (e.g. 2 rejections out of 3) |
+  | Paid out (`Executed`) | ETH sent to the recipient |
+  | Cancelled | The requester withdrew it |
 
-- The requester does not approve automatically — they vote like everyone else.
-- The number of approvals needed is based on the member count **at the time of execution**.
-- There is no cancel or reject; a request without enough votes simply stays pending.
+- Once approved, **anyone** in the app can press **Execute payout**. The contract checks the group still has enough savings, updates the balance first, then sends the ETH (checks-effects-interactions), and the request can never be paid twice.
+- Voting on a closed request, executing a rejected or cancelled request, or cancelling someone else's request is rejected by the contract with a clear error message, which the app displays.
 
 ### 5.7 Savings dashboard (`/savings`)
 
@@ -300,8 +315,10 @@ All dashboard figures are computed from the contract's events and view functions
 | `createGroup(string name)` → `groupId` | Anyone | Creates a group; caller becomes first member. |
 | `joinGroup(uint256 groupId)` | Non-members | Adds the caller to the group. |
 | `contribute(uint256 groupId)` *payable* | Members | Adds the sent ETH to the group's savings. |
-| `requestWithdrawal(uint256 groupId, uint256 amount, address recipient)` → `requestId` | Members | Opens a withdrawal request. |
-| `approveWithdrawal(uint256 groupId, uint256 requestId)` | Members | Casts one approval vote. |
+| `requestWithdrawal(uint256 groupId, uint256 amount, address recipient, string reason)` → `requestId` | Members | Opens a withdrawal request; snapshots eligible voters and the majority. |
+| `approveWithdrawal(uint256 groupId, uint256 requestId)` | Members eligible for that request | Casts one approval vote. |
+| `rejectWithdrawal(uint256 groupId, uint256 requestId)` | Members eligible for that request | Casts one rejection vote. |
+| `cancelWithdrawal(uint256 groupId, uint256 requestId)` | The requester | Cancels an open request. |
 | `executeWithdrawal(uint256 groupId, uint256 requestId)` | Anyone | Pays out a request that has majority approval. |
 
 ### Read functions (free)
@@ -311,11 +328,14 @@ All dashboard figures are computed from the contract's events and view functions
 | `getGroupDetails(groupId)` | name, creator, totalSavings, memberCount |
 | `getGroupMembers(groupId)` | list of member addresses |
 | `getWithdrawalRequest(groupId, requestId)` | requester, recipient, amount, approvals, executed |
+| `getWithdrawalVoting(groupId, requestId)` | reason, rejections, eligibleVoters, requiredApprovals, createdAt, status (0 Pending, 1 Approved, 2 Rejected, 3 Executed, 4 Cancelled) |
+| `getWithdrawalCount(groupId)` | number of requests in the group (IDs are 1 … count) |
 | `getMyContribution(groupId, member)` | that member's total contribution |
 | `getContributionCount(groupId)` | number of contributions |
 | `getContribution(groupId, index)` | contributor, amount, timestamp |
 | `isMember(groupId, address)` | true / false |
 | `hasApproved(groupId, requestId, address)` | true / false |
+| `hasRejected(groupId, requestId, address)` | true / false |
 
 ### Events
 
@@ -324,13 +344,18 @@ All dashboard figures are computed from the contract's events and view functions
 | `GroupCreated(groupId, name, creator)` | A group is created |
 | `MemberJoined(groupId, member)` | Someone joins |
 | `ContributionMade(groupId, member, amount)` | ETH is contributed |
-| `WithdrawalRequested(groupId, requestId, requester, recipient, amount)` | A withdrawal is requested |
+| `WithdrawalRequested(groupId, requestId, requester, recipient, amount, reason)` | A withdrawal is requested |
+| `WithdrawalVotingOpened(groupId, requestId, eligibleVoters, requiredApprovals)` | Emitted with every request: the voting snapshot |
 | `WithdrawalApproved(groupId, requestId, approver)` | A member approves |
+| `WithdrawalRejected(groupId, requestId, rejecter)` | A member rejects |
+| `WithdrawalCancelled(groupId, requestId, requester)` | The requester cancels |
 | `WithdrawalExecuted(groupId, requestId, recipient, amount)` | A withdrawal is paid out |
 
 ### Tests
 
-`blockchain/test/SavingsGroup.ts` contains 13 tests covering group creation and joining, contributions, majority-approved withdrawals, and rejection of invalid actions (non-member contributions and votes, double votes, double joins, zero contributions, over-limit withdrawals, invalid recipients, execution without majority, and double execution).
+`blockchain/test/SavingsGroup.ts` contains 24 tests covering group creation and joining, contributions, majority-approved withdrawals, and rejection of invalid actions (non-member contributions and votes, double votes, double joins, zero contributions, over-limit withdrawals, invalid recipients, execution without majority, and double execution).
+
+The **Withdrawal voting** test group adds: reason stored and majority snapshot, missing / too-long reason, Approved and Rejected status, one vote per member across approve and reject, late joiners cannot vote or change the majority, cancel by the requester only, no cancel after payout, and the reject / cancel events.
 
 ---
 
@@ -347,6 +372,7 @@ All routes are in `frontend/src/app/api/` and exchange JSON.
 | `POST /api/wallet/challenge` | Yes | Creates a one-time code and the message to sign (`address`). |
 | `POST /api/wallet/link` | Yes | Verifies the signature and links the wallet (`address`, `nonce`, `signature`). |
 | `POST /api/wallet/unlink` | Yes | Removes the linked wallet. |
+| `POST /api/members/names` | Yes | Display names for wallet addresses (`addresses`, max 100). Returns `{ names: { "0xabc…": "Alice" } }` for registered users only. |
 
 ---
 

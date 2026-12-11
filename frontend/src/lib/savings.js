@@ -114,37 +114,68 @@ async function buildGroup(contract, groupId, events, me) {
     .sort((a, b) => (b.total > a.total ? 1 : b.total < a.total ? -1 : 0));
 
   const groupApprovals = events.approved.filter(inGroup);
+  const groupRejections = events.rejected.filter(inGroup);
+  const groupCancellations = events.cancelled.filter(inGroup);
   const groupExecutions = events.executed.filter(inGroup);
+
+  // Members in join order; a member may vote on a request only if they
+  // were among the first `eligibleVoters` members when it was made.
+  const joinOrder = members.map((a) => a.toLowerCase());
 
   const withdrawals = events.requested
     .filter(inGroup)
     .sort(byChainOrder)
     .map((e) => {
       const requestId = e.args.requestId;
-      const approvals = groupApprovals.filter(
-        (a) => a.args.requestId === requestId
-      );
-      const execution = groupExecutions.find(
-        (x) => x.args.requestId === requestId
-      );
-      const approvedByMe = approvals.some((a) =>
-        sameAddress(a.args.approver, me)
-      );
+      const sameRequest = (x) => x.args.requestId === requestId;
 
+      const approvers = groupApprovals.filter(sameRequest).map((a) => a.args.approver);
+      const rejecters = groupRejections.filter(sameRequest).map((r) => r.args.rejecter);
+      const execution = groupExecutions.find(sameRequest);
+      const cancellation = groupCancellations.find(sameRequest);
+
+      const voting = events.votingOpened.find(
+        (v) => v.args.groupId === groupId && sameRequest(v)
+      );
+      const eligibleVoters = Number(voting?.args.eligibleVoters ?? memberCount);
+      const required = Number(
+        voting?.args.requiredApprovals ?? Math.floor(eligibleVoters / 2) + 1
+      );
+      const approvals = approvers.length;
+      const rejections = rejecters.length;
+
+      const approvedByMe = approvers.some((a) => sameAddress(a, me));
+      const rejectedByMe = rejecters.some((a) => sameAddress(a, me));
+      const myPosition = joinOrder.indexOf(me.toLowerCase());
+      const canVoteAsMember = myPosition >= 0 && myPosition < eligibleVoters;
+
+      // Same rules as SavingsGroup._status()
       let status = "pending";
       if (execution) status = "executed";
-      else if (approvals.length >= neededApprovals) status = "ready";
+      else if (cancellation) status = "cancelled";
+      else if (approvals >= required) status = "ready";
+      else if (rejections > eligibleVoters - required) status = "rejected";
 
       return {
         requestId,
         requester: e.args.requester,
         recipient: e.args.recipient,
         amount: e.args.amount,
+        reason: e.args.reason,
         requestedAt: timeOf(e),
         executedAt: execution ? timeOf(execution) : null,
-        approvals: approvals.length,
-        neededApprovals,
+        cancelledAt: cancellation ? timeOf(cancellation) : null,
+        approvals,
+        rejections,
+        approvers,
+        rejecters,
+        eligibleVoters,
+        neededApprovals: required,
         approvedByMe,
+        rejectedByMe,
+        isMine: sameAddress(e.args.requester, me),
+        canVote:
+          status === "pending" && canVoteAsMember && !approvedByMe && !rejectedByMe,
         status,
       };
     })
@@ -185,9 +216,7 @@ async function buildGroup(contract, groupId, events, me) {
     balanceHistory,
     myContributed,
     myShare: percent(myContributed, totalContributed),
-    awaitingMyVote: withdrawals.filter(
-      (w) => w.status === "pending" && !w.approvedByMe
-    ).length,
+    awaitingMyVote: withdrawals.filter((w) => w.canVote).length,
   };
 }
 
@@ -198,17 +227,39 @@ export async function loadSavingsDashboard(myAddress) {
   const contract = getReadOnlyContract();
   const f = contract.filters;
 
-  const [created, joined, contributed, requested, approved, executed] =
-    await Promise.all([
+  const [
+    created,
+    joined,
+    contributed,
+    requested,
+    votingOpened,
+    approved,
+    rejected,
+    cancelled,
+    executed,
+  ] = await Promise.all([
       contract.queryFilter(f.GroupCreated(), 0),
       contract.queryFilter(f.MemberJoined(), 0),
       contract.queryFilter(f.ContributionMade(), 0),
       contract.queryFilter(f.WithdrawalRequested(), 0),
+      contract.queryFilter(f.WithdrawalVotingOpened(), 0),
       contract.queryFilter(f.WithdrawalApproved(), 0),
+      contract.queryFilter(f.WithdrawalRejected(), 0),
+      contract.queryFilter(f.WithdrawalCancelled(), 0),
       contract.queryFilter(f.WithdrawalExecuted(), 0),
     ]);
 
-  const events = { created, joined, contributed, requested, approved, executed };
+  const events = {
+    created,
+    joined,
+    contributed,
+    requested,
+    votingOpened,
+    approved,
+    rejected,
+    cancelled,
+    executed,
+  };
 
   const myGroupIds = [
     ...new Set([

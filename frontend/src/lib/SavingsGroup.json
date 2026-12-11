@@ -101,6 +101,31 @@
       "anonymous": false,
       "inputs": [
         {
+          "internalType": "uint256",
+          "name": "groupId",
+          "type": "uint256",
+          "indexed": true
+        },
+        {
+          "internalType": "uint256",
+          "name": "requestId",
+          "type": "uint256",
+          "indexed": true
+        },
+        {
+          "internalType": "address",
+          "name": "requester",
+          "type": "address",
+          "indexed": true
+        }
+      ],
+      "name": "WithdrawalCancelled",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
           "indexed": true,
           "internalType": "uint256",
           "name": "groupId",
@@ -132,38 +157,113 @@
       "anonymous": false,
       "inputs": [
         {
-          "indexed": true,
           "internalType": "uint256",
           "name": "groupId",
-          "type": "uint256"
+          "type": "uint256",
+          "indexed": true
         },
         {
-          "indexed": true,
           "internalType": "uint256",
           "name": "requestId",
-          "type": "uint256"
+          "type": "uint256",
+          "indexed": true
         },
         {
-          "indexed": false,
+          "internalType": "address",
+          "name": "rejecter",
+          "type": "address",
+          "indexed": true
+        }
+      ],
+      "name": "WithdrawalRejected",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "groupId",
+          "type": "uint256",
+          "indexed": true
+        },
+        {
+          "internalType": "uint256",
+          "name": "requestId",
+          "type": "uint256",
+          "indexed": true
+        },
+        {
           "internalType": "address",
           "name": "requester",
-          "type": "address"
+          "type": "address",
+          "indexed": false
         },
         {
-          "indexed": false,
           "internalType": "address",
           "name": "recipient",
-          "type": "address"
+          "type": "address",
+          "indexed": false
         },
         {
-          "indexed": false,
           "internalType": "uint256",
           "name": "amount",
-          "type": "uint256"
+          "type": "uint256",
+          "indexed": false
+        },
+        {
+          "internalType": "string",
+          "name": "reason",
+          "type": "string",
+          "indexed": false
         }
       ],
       "name": "WithdrawalRequested",
       "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "groupId",
+          "type": "uint256",
+          "indexed": true
+        },
+        {
+          "internalType": "uint256",
+          "name": "requestId",
+          "type": "uint256",
+          "indexed": true
+        },
+        {
+          "internalType": "uint256",
+          "name": "eligibleVoters",
+          "type": "uint256",
+          "indexed": false
+        },
+        {
+          "internalType": "uint256",
+          "name": "requiredApprovals",
+          "type": "uint256",
+          "indexed": false
+        }
+      ],
+      "name": "WithdrawalVotingOpened",
+      "type": "event"
+    },
+    {
+      "inputs": [],
+      "name": "MAX_REASON_LENGTH",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
     },
     {
       "inputs": [
@@ -179,6 +279,24 @@
         }
       ],
       "name": "approveWithdrawal",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "groupId",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "requestId",
+          "type": "uint256"
+        }
+      ],
+      "name": "cancelWithdrawal",
       "outputs": [],
       "stateMutability": "nonpayable",
       "type": "function"
@@ -231,6 +349,59 @@
       "name": "executeWithdrawal",
       "outputs": [],
       "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "groupId",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "index",
+          "type": "uint256"
+        }
+      ],
+      "name": "getContribution",
+      "outputs": [
+        {
+          "internalType": "address",
+          "name": "contributor",
+          "type": "address"
+        },
+        {
+          "internalType": "uint256",
+          "name": "amount",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "timestamp",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "groupId",
+          "type": "uint256"
+        }
+      ],
+      "name": "getContributionCount",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
       "type": "function"
     },
     {
@@ -294,6 +465,49 @@
           "type": "uint256"
         },
         {
+          "internalType": "address",
+          "name": "member",
+          "type": "address"
+        }
+      ],
+      "name": "getMyContribution",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "groupId",
+          "type": "uint256"
+        }
+      ],
+      "name": "getWithdrawalCount",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "groupId",
+          "type": "uint256"
+        },
+        {
           "internalType": "uint256",
           "name": "requestId",
           "type": "uint256"
@@ -334,6 +548,55 @@
       "inputs": [
         {
           "internalType": "uint256",
+          "name": "groupId",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "requestId",
+          "type": "uint256"
+        }
+      ],
+      "name": "getWithdrawalVoting",
+      "outputs": [
+        {
+          "internalType": "string",
+          "name": "reason",
+          "type": "string"
+        },
+        {
+          "internalType": "uint256",
+          "name": "rejections",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "eligibleVoters",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "requiredApprovals",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "createdAt",
+          "type": "uint256"
+        },
+        {
+          "internalType": "enum SavingsGroup.WithdrawalStatus",
+          "name": "status",
+          "type": "uint8"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
           "name": "",
           "type": "uint256"
         },
@@ -349,6 +612,35 @@
         }
       ],
       "name": "hasApproved",
+      "outputs": [
+        {
+          "internalType": "bool",
+          "name": "",
+          "type": "bool"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        },
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "name": "hasRejected",
       "outputs": [
         {
           "internalType": "bool",
@@ -405,23 +697,12 @@
         },
         {
           "internalType": "uint256",
-          "name": "amount",
-          "type": "uint256"
-        },
-        {
-          "internalType": "address payable",
-          "name": "recipient",
-          "type": "address"
-        }
-      ],
-      "name": "requestWithdrawal",
-      "outputs": [
-        {
-          "internalType": "uint256",
-          "name": "",
+          "name": "requestId",
           "type": "uint256"
         }
       ],
+      "name": "rejectWithdrawal",
+      "outputs": [],
       "stateMutability": "nonpayable",
       "type": "function"
     },
@@ -433,73 +714,30 @@
           "type": "uint256"
         },
         {
-          "internalType": "address",
-          "name": "member",
-          "type": "address"
-        }
-      ],
-      "name": "getMyContribution",
-      "outputs": [
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "uint256",
-          "name": "groupId",
-          "type": "uint256"
-        }
-      ],
-      "name": "getContributionCount",
-      "outputs": [
-        {
-          "internalType": "uint256",
-          "name": "",
-          "type": "uint256"
-        }
-      ],
-      "stateMutability": "view",
-      "type": "function"
-    },
-    {
-      "inputs": [
-        {
-          "internalType": "uint256",
-          "name": "groupId",
-          "type": "uint256"
-        },
-        {
-          "internalType": "uint256",
-          "name": "index",
-          "type": "uint256"
-        }
-      ],
-      "name": "getContribution",
-      "outputs": [
-        {
-          "internalType": "address",
-          "name": "contributor",
-          "type": "address"
-        },
-        {
           "internalType": "uint256",
           "name": "amount",
           "type": "uint256"
         },
         {
+          "internalType": "address payable",
+          "name": "recipient",
+          "type": "address"
+        },
+        {
+          "internalType": "string",
+          "name": "reason",
+          "type": "string"
+        }
+      ],
+      "name": "requestWithdrawal",
+      "outputs": [
+        {
           "internalType": "uint256",
-          "name": "timestamp",
+          "name": "",
           "type": "uint256"
         }
       ],
-      "stateMutability": "view",
+      "stateMutability": "nonpayable",
       "type": "function"
     }
   ],
